@@ -1,0 +1,14 @@
+// DAX measures used in the EazyDiner Sales Performance Dashboard (table: Sales)
+
+Total Revenue = SUM(Sales[Sales])
+Total Profit = SUM(Sales[Profit])
+Profit Margin % = DIVIDE([Total Profit], [Total Revenue])                  // format: Percentage
+Total Bookings = DISTINCTCOUNT(Sales[Booking_ID])
+Avg Bill = DIVIDE([Total Revenue], [Total Bookings])
+Growth % =                                                                  // format: Percentage
+    VAR cy = MAX(Sales[Year])
+    VAR cur = CALCULATE([Total Revenue], Sales[Year] = cy)
+    VAR prev = CALCULATE([Total Revenue], Sales[Year] = cy - 1)
+    RETURN DIVIDE(cur - prev, prev)
+Top 5 Revenue = IF(RANKX(ALL(Sales[Restaurant]), [Total Revenue], , DESC) <= 5, [Total Revenue])
+Bottom 5 Revenue = IF(RANKX(ALL(Sales[Restaurant]), [Total Revenue], , ASC) <= 5, [Total Revenue])
