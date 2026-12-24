@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EazyDiner Sales Performance Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--fg:#1b1f24;--muted:#66707a;--line:#e3e6ea;--c1:#2563eb;--c2:#0d9488;--c3:#7c3aed;--bad:#dc2626;--ok:#16a34a}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--panel:#1b1e22;--fg:#eef0f2;--muted:#9aa3ad;--line:#2c3036;--c1:#60a5fa;--c2:#2dd4bf;--c3:#a78bfa;--bad:#f87171;--ok:#4ade80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:15px;margin:0 0 2px}
+.sub{color:var(--muted);font-size:12px;margin:0 0 12px}
+.lead{margin:0 0 18px;max-width:60em}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{font:inherit;font-size:12px;background:transparent;color:var(--muted);border:0;padding:6px 12px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.kv{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;margin:4px 0;white-space:nowrap}
+.kn{font-size:12px;color:var(--muted)}
+.good{color:var(--ok)}.badc{color:var(--bad)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:12px}
+.chart{position:relative;min-height:140px}
+.chart svg{display:block;width:100%}
+.chart text{fill:var(--muted);font-size:11px}
+.chart .val{fill:var(--fg)}
+.chart .domain{stroke:var(--line)}.chart .tick line{stroke:var(--line)}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.15);border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;z-index:2}
+.tip b{display:block}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--muted);font-weight:600}
+.l{text-align:left}
+.tag{display:inline-block;padding:1px 6px;border-radius:999px;font-size:11px}
+.tag.top{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.tag.low{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.clean{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.clean div{font-size:12px;color:var(--muted)}
+.clean b{display:block;font-size:18px;color:var(--fg)}
+footer{margin-top:24px;color:var(--muted);font-size:12px}
+a{color:var(--c1)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>EazyDiner Sales Performance Dashboard</h1>
+  <p class="sub">Dining bookings paid through EazyDiner, Jan 2023 – Dec 2025 · synthetic sample data for a portfolio project · <a href="https://github.com/kalersahil99-itachi/eazydiner-sales-performance-dashboard">source on GitHub</a></p>
+  <p class="lead" id="takeaway">Loading…</p>
+
+  <div class="bar">
+    <span class="kn">Year</span>
+    <div class="seg" id="years" role="group" aria-label="Year"></div>
+  </div>
+
+  <div class="kpis">
+    <div class="card"><div class="kn">Total revenue</div><div class="kv" id="k-sales">—</div><div class="kn" id="k-growth">—</div></div>
+    <div class="card"><div class="kn">Profit (EazyDiner net take)</div><div class="kv" id="k-profit">—</div><div class="kn">Margin <span id="k-margin">—</span></div></div>
+    <div class="card"><div class="kn">Bookings</div><div class="kv" id="k-bookings">—</div><div class="kn"><span id="k-covers">—</span> diners seated</div></div>
+    <div class="card"><div class="kn">Average bill per booking</div><div class="kv" id="k-aov">—</div><div class="kn">after discounts</div></div>
+  </div>
+
+  <div class="card" style="margin-bottom:12px">
+    <h2>Sales trend</h2>
+    <div class="bar" style="margin:8px 0">
+      <div class="seg" id="gran" role="group" aria-label="Granularity">
+        <button data-v="Monthly" aria-pressed="true">Monthly</button><button data-v="Quarterly" aria-pressed="false">Quarterly</button><button data-v="Yearly" aria-pressed="false">Yearly</button>
+      </div>
+      <div class="seg" id="metric" role="group" aria-label="Metric">
+        <button data-v="Sales" aria-pressed="true">Revenue</button><button data-v="Profit" aria-pressed="false">Profit</button>
+      </div>
+    </div>
+    <div class="chart" id="trend" style="min-height:260px"></div>
+    <p class="kn">December, weekends and the festive season (Oct–Nov) peak; monsoon months (Jun–Jul) dip. The year filter doesn't apply here, so all three years stay comparable.</p>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2>Top 5 restaurants</h2><p class="sub">by revenue</p><div class="chart" id="top"></div></div>
+    <div class="card"><h2>Lowest 5 restaurants</h2><p class="sub">by revenue</p><div class="chart" id="low"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Revenue by region</h2><p class="sub">with profit margin</p><div class="chart" id="region" style="min-height:150px"></div></div>
+    <div class="card"><h2>Revenue by cuisine</h2><p class="sub">with profit margin</p><div class="chart" id="cuisine"></div></div>
+  </div>
+
+  <div class="card" style="margin-bottom:12px">
+    <h2>All restaurants</h2>
+    <div class="tw"><table><thead><tr><th class="l">#</th><th class="l">Restaurant</th><th class="l">Cuisine</th><th>Bookings</th><th>Revenue</th><th>Profit</th><th>Margin</th><th class="l"></th></tr></thead><tbody id="tbl"></tbody></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Data cleaning</h2>
+    <p class="sub">What was fixed in the raw file before analysis</p>
+    <div class="clean" id="clean"></div>
+  </div>
+
+  <footer>Revenue = bill minus deal discount · Profit = EazyDiner commission less its share of deal costs · Margin = Profit ÷ Revenue · Growth = revenue vs previous year. All data is generated sample data; restaurant names are fictional and this project is not affiliated with EazyDiner.</footer>
+</div>
+
+<script>
+const inr = v => { if (v == null || isNaN(v)) return '—'; const a = Math.abs(v);
+  if (a >= 9.995e6) return '₹' + (v/1e7).toFixed(2) + ' Cr'; if (a >= 1e5) return '₹' + (v/1e5).toFixed(1) + ' L'; return '₹' + Math.round(v).toLocaleString('en-IN'); };
+const num = v => Math.round(v).toLocaleString('en-IN');
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const S = { year: 'All', gran: 'Monthly', metric: 'Sales' };
+let rows = [], years = [];
+
+const agg = v => ({ Sales: d3.sum(v, r => r.Sales), Profit: d3.sum(v, r => r.Profit), Bookings: v.length, Covers: d3.sum(v, r => r.Covers) });
+const filt = () => S.year === 'All' ? rows : rows.filter(r => r.Year === S.year);
+const byDim = (data, dim) => d3.rollups(data, agg, r => r[dim]).map(([k, a]) => ({ key: k, ...a, Margin: a.Profit / a.Sales * 100, Cuisine: dim === 'Restaurant' ? data.find(r => r.Restaurant === k).Cuisine : undefined })).sort((a, b) => b.Sales - a.Sales);
+
+function tipFor(el) { let t = el.querySelector('.tip'); if (!t) { t = document.createElement('div'); t.className = 'tip'; t.hidden = true; el.appendChild(t); } return t; }
+function showTip(el, t, ev, title, lines) {
+  t.replaceChildren(); const b = document.createElement('b'); b.textContent = title; t.appendChild(b);
+  lines.forEach(l => { const d = document.createElement('div'); d.textContent = l; t.appendChild(d); });
+  t.hidden = false; const box = el.getBoundingClientRect(); let x = ev.clientX - box.left + 12; const y = ev.clientY - box.top + 12;
+  if (x + t.offsetWidth > box.width) x = Math.max(0, x - t.offsetWidth - 24); t.style.left = x + 'px'; t.style.top = y + 'px';
+}
+
+function hbar(el, data, color, extra) {
+  el.replaceChildren(); const W = el.clientWidth || 320, bh = 26, H = data.length * bh + 8;
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img')
+    .attr('aria-label', data.map(d => d.key + ' ' + inr(d.Sales)).join(', '));
+  const probe = svg.append('g'); let lw = 0; data.forEach(d => { lw = Math.max(lw, probe.append('text').text(d.key).node().getComputedTextLength()); }); probe.remove();
+  const left = Math.min(lw + 8, W * 0.45), x = d3.scaleLinear().domain([0, d3.max(data, d => d.Sales)]).range([0, Math.max(20, W - left - 110)]);
+  const tip = tipFor(el);
+  const g = svg.selectAll('g').data(data).join('g').attr('transform', (d, i) => `translate(0,${i * bh + 4})`);
+  g.append('text').attr('x', left - 8).attr('y', bh / 2).attr('text-anchor', 'end').attr('dominant-baseline', 'middle').text(d => d.key);
+  g.append('rect').attr('x', left).attr('y', 3).attr('height', bh - 8).attr('rx', 3).attr('width', d => x(d.Sales)).attr('fill', color)
+    .on('pointermove', (ev, d) => showTip(el, tip, ev, d.key, ['Revenue ' + inr(d.Sales), 'Profit ' + inr(d.Profit), 'Margin ' + d.Margin.toFixed(1) + '%', ...(extra ? extra(d) : [])]))
+    .on('pointerleave', () => tip.hidden = true);
+  g.append('text').attr('class', 'val').attr('x', d => left + x(d.Sales) + 6).attr('y', bh / 2).attr('dominant-baseline', 'middle').text(d => inr(d.Sales) + ' · ' + d.Margin.toFixed(1) + '%');
+}
+
+function trend() {
+  const el = document.getElementById('trend'); el.replaceChildren();
+  const key = { Monthly: r => r.Month, Quarterly: r => r.Year + ' ' + r.Quarter, Yearly: r => r.Year }[S.gran];
+  const data = d3.rollups(rows, agg, key).sort((a, b) => d3.ascending(a[0], b[0])).map(([p, a]) => ({ p, ...a }));
+  const m = S.metric, W = el.clientWidth || 600, H = 260;
+  const fy = v => v >= 1e7 ? (v / 1e7).toFixed(1) + ' Cr' : v >= 1e5 ? (v / 1e5).toFixed(0) + ' L' : d3.format('~s')(v);
+  const y = d3.scaleLinear().domain([0, d3.max(data, d => d[m]) * 1.1]).nice().range([H - 28, 8]);
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', `${S.gran} ${m === 'Sales' ? 'revenue' : 'profit'} trend`);
+  const ya = svg.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(v => '₹' + fy(v)));
+  const left = Math.ceil(ya.node().getBBox().width) + 8;
+  ya.attr('transform', `translate(${left},0)`).call(g => g.selectAll('.tick line').attr('x2', W - left - 8)).call(g => g.select('.domain').remove());
+  const x = d3.scaleBand().domain(data.map(d => d.p)).range([left, W - 8]).padding(S.gran === 'Monthly' ? .25 : .35);
+  const every = Math.ceil(data.length / Math.max(2, Math.floor((W - left) / 60)));
+  const mf = p => d3.utcFormat('%b %y')(new Date(p + '-01T00:00:00Z'));
+  svg.append('g').attr('transform', `translate(0,${H - 28})`).call(d3.axisBottom(x).tickValues(data.map(d => d.p).filter((_, i) => i % every === 0)).tickSizeOuter(0).tickFormat(p => S.gran === 'Monthly' ? mf(p) : p));
+  const tip = tipFor(el);
+  svg.selectAll('rect.b').data(data).join('rect').attr('class', 'b').attr('x', d => x(d.p)).attr('width', x.bandwidth()).attr('y', d => y(d[m])).attr('height', d => y(0) - y(d[m])).attr('rx', 2)
+    .attr('fill', m === 'Sales' ? css('--c1') : css('--c2'))
+    .on('pointermove', (ev, d) => showTip(el, tip, ev, S.gran === 'Monthly' ? d3.utcFormat('%B %Y')(new Date(d.p + '-01T00:00:00Z')) : d.p, ['Revenue ' + inr(d.Sales), 'Profit ' + inr(d.Profit), num(d.Bookings) + ' bookings']))
+    .on('pointerleave', () => tip.hidden = true);
+  if (S.gran !== 'Monthly') svg.selectAll('text.v').data(data).join('text').attr('class', 'val').attr('text-anchor', 'middle').attr('x', d => x(d.p) + x.bandwidth() / 2).attr('y', d => y(d[m]) - 4).text(d => inr(d[m]));
+}
+
+function render() {
+  const data = filt(), a = agg(data);
+  document.getElementById('k-sales').textContent = inr(a.Sales);
+  document.getElementById('k-profit').textContent = inr(a.Profit);
+  document.getElementById('k-margin').textContent = (a.Profit / a.Sales * 100).toFixed(1) + '%';
+  document.getElementById('k-bookings').textContent = num(a.Bookings);
+  document.getElementById('k-covers').textContent = num(a.Covers);
+  document.getElementById('k-aov').textContent = inr(a.Sales / a.Bookings);
+  const g = document.getElementById('k-growth'); g.className = 'kn';
+  const ys = y => d3.sum(rows.filter(r => r.Year === y), r => r.Sales);
+  let growth;
+  if (S.year === 'All') { growth = (Math.pow(ys(years.at(-1)) / ys(years[0]), 1 / (years.length - 1)) - 1) * 100; g.textContent = `▲ +${growth.toFixed(1)}% avg. yearly growth, ${years[0]}→${years.at(-1)}`; g.classList.add('good'); }
+  else if (S.year === years[0]) g.textContent = 'First year — no prior year to compare';
+  else { growth = (ys(S.year) / ys(String(+S.year - 1)) - 1) * 100; g.textContent = (growth >= 0 ? '▲ +' : '▼ ') + growth.toFixed(1) + '% vs ' + (+S.year - 1); g.classList.add(growth >= 0 ? 'good' : 'badc'); }
+  const rest = byDim(data, 'Restaurant'), reg = byDim(data, 'Region'), cui = byDim(data, 'Cuisine');
+  document.getElementById('takeaway').textContent = `In ${S.year === 'All' ? years[0] + '–' + years.at(-1) : S.year}, diners spent ${inr(a.Sales)} across ${num(a.Bookings)} bookings. ${reg[0].key} was the top region with ${(reg[0].Sales / a.Sales * 100).toFixed(1)}% of revenue, ${cui[0].key} the top cuisine, and ${rest[0].key} the top restaurant.`;
+  hbar(document.getElementById('top'), rest.slice(0, 5), css('--c1'), d => [d.Cuisine, num(d.Bookings) + ' bookings']);
+  hbar(document.getElementById('low'), rest.slice(-5).reverse(), css('--bad'), d => [d.Cuisine, num(d.Bookings) + ' bookings']);
+  hbar(document.getElementById('region'), reg, css('--c2'), d => [(d.Sales / a.Sales * 100).toFixed(1) + '% of revenue']);
+  hbar(document.getElementById('cuisine'), cui, css('--c3'), d => [(d.Sales / a.Sales * 100).toFixed(1) + '% of revenue']);
+  const tb = document.getElementById('tbl'); tb.replaceChildren();
+  rest.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    [[i + 1, 'l'], [r.key, 'l'], [r.Cuisine, 'l'], [num(r.Bookings)], [inr(r.Sales)], [inr(r.Profit)], [r.Margin.toFixed(1) + '%']].forEach(([t, c]) => { const td = document.createElement('td'); if (c) td.className = c; td.textContent = t; tr.appendChild(td); });
+    const td = document.createElement('td'); td.className = 'l';
+    if (i < 5 || i >= rest.length - 5) { const s = document.createElement('span'); s.className = 'tag ' + (i < 5 ? 'top' : 'low'); s.textContent = i < 5 ? 'Top 5' : 'Low'; td.appendChild(s); }
+    tr.appendChild(td); tb.appendChild(tr);
+  });
+}
+
+function segment(id, key, onChange) {
+  document.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener('click', () => {
+    S[key] = b.dataset.v; document.querySelectorAll(`#${id} button`).forEach(x => x.setAttribute('aria-pressed', String(x === b))); onChange();
+  }));
+}
+
+Promise.all([d3.csv('data/eazydiner_sales_clean.csv'), d3.csv('data/cleaning_log.csv')]).then(([data, log]) => {
+  rows = data.map(r => ({ ...r, Sales: +r.Sales, Profit: +r.Profit, Covers: +r.Covers, Year: String(r.Year) }));
+  years = Array.from(new Set(rows.map(r => r.Year))).sort();
+  const yc = document.getElementById('years');
+  ['All', ...years].forEach(y => { const b = document.createElement('button'); b.dataset.v = y; b.textContent = y === 'All' ? 'All years' : y; b.setAttribute('aria-pressed', String(y === 'All')); yc.appendChild(b); });
+  segment('years', 'year', render); segment('gran', 'gran', trend); segment('metric', 'metric', trend);
+  const labels = { Raw_Rows: 'Raw rows', Duplicates_Removed: 'Duplicates removed', Cuisine_Filled: 'Cuisine filled from restaurant', Region_Filled: 'Region filled from city', Sales_Recalculated: 'Revenue recalculated', Null_Rows_Dropped: 'Rows with nulls dropped', Clean_Rows: 'Clean rows' };
+  const c = document.getElementById('clean');
+  Object.entries(labels).forEach(([k, l]) => { const d = document.createElement('div'); d.textContent = l; const b = document.createElement('b'); b.textContent = num(+log[0][k]); d.appendChild(b); c.appendChild(d); });
+  render(); trend();
+  let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { render(); trend(); }, 150); });
+}).catch(e => { document.getElementById('takeaway').textContent = 'Could not load data: ' + e.message; });
+</script>
+</body>
+</html>
